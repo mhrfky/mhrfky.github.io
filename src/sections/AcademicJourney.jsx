@@ -10,18 +10,6 @@ import SummarySection from './AcademicSection/Section5_Conclusion';
 const AcademicJourney = () => {
   return (
     <div id = "academic-journey" className="academic-journey">
-      {/* Section Navigation Dots */}
-      {/* <nav className="section-nav">
-        <ul>
-          <li className="active" onClick={() => document.getElementById('intro-section').scrollIntoView({ behavior: 'smooth' })}></li>
-          <li onClick={() => document.getElementById('highschool-section').scrollIntoView({ behavior: 'smooth' })}></li>
-          <li onClick={() => document.getElementById('bogazici-section').scrollIntoView({ behavior: 'smooth' })}></li>
-          <li onClick={() => document.getElementById('tum-section').scrollIntoView({ behavior: 'smooth' })}></li>
-          <li onClick={() => document.getElementById('thesis-section').scrollIntoView({ behavior: 'smooth' })}></li>
-          <li onClick={() => document.getElementById('summary-section').scrollIntoView({ behavior: 'smooth' })}></li>
-        </ul>
-      </nav> */}
-      
       {/* Introduction Section */}
       <IntroSection />
       

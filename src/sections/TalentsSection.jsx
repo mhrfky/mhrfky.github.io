@@ -80,8 +80,7 @@ const TalentsSection = () => {
             <h2 className="section-title">Who am I?</h2>
             <p className="section-subtitle">
               I am a recent graduate from Technical University of Munich (TUM) with a Master's in Informatics 
-              focusing around Machine Learning and a Bachelor's in Computer Science. I have a large variety 
-              of talents and experiences. Kind of like Jack of All Trades, Master of None.
+              focusing around Machine Learning and C++ and a Bachelor's in Computer Science. Z
             </p>
           </div>
         </AnimatedElement>

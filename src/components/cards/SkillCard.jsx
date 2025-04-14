@@ -1,21 +1,16 @@
 import React from 'react';
 
-const SkillCard = ({ title, description, instances = [] }) => {
+const SkillCard = ({ icon, title, description }) => {
   return (
     <div className="card skill-card">
+      <div className="trait-icon-container">
+        {icon}
+      </div>
       <h3>{title}</h3>
       <p>{description}</p>
       
-      {instances.length > 0 && (
-        <div className="skill-instances">
-          <h4>Examples:</h4>
-          <ul>
-            {instances.map((instance, index) => (
-              <li key={index}>{instance}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      
+      
     </div>
   );
 };

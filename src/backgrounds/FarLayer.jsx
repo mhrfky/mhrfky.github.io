@@ -33,6 +33,9 @@ const FarLayer = ({ activeSection, scrollPosition }) => {
     },
     'highschool-section': {
       background: 'linear-gradient(135deg, #4b6cb7 0%, #182848 100%)',
+    },
+    'transition-section': {
+      background: 'linear-gradient(135deg, #4b6cb7 0%, #182848 100%)',
     }
   }), []);
 
