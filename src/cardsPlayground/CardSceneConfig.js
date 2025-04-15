@@ -3,7 +3,7 @@ import * as BABYLON from 'babylonjs';
 import CardsManager from './CardsManager';
 import CameraManager from './CameraManager';
 import PortalObject from './PortalObject';
-
+import "babylonjs-loaders";
 // Card Scene configuration object
 const CardSceneConfig = {
     // Scene properties
@@ -11,12 +11,14 @@ const CardSceneConfig = {
     engine: null,
     scene: null,
     camera: null,
-    ball: null,
+    character: null,
     cardsManager: null,
     cameraManager: null,
     containerTop: 0, // Top position of the container relative to document
     containerHeight: 0, // Height of the container
     sceneHeight: 0, // Height parameter for scene scaling
+    targetFPS: 24, // Target frames per second
+    lastFrameTime: 0, // For FPS limiting
     
     // Initialize the scene with a canvas and height parameter
     init: function(canvas, height, containerElement) {
@@ -51,22 +53,25 @@ const CardSceneConfig = {
         
         console.log("Container Top:", this.containerTop, "Container Height:", this.containerHeight, "Scene Height:", this.sceneHeight);
         
-        // Create canvas and engine
+        // Create canvas and engine with alpha enabled
         this.canvas = canvas;
-        this.engine = new BABYLON.Engine(this.canvas, true);
+        this.engine = new BABYLON.Engine(this.canvas, true, {
+            preserveDrawingBuffer: true,
+            stencil: true,
+            alpha: true // Enable alpha channel for transparency
+        });
         
         // Create the scene
         this.scene = new BABYLON.Scene(this.engine);
-        this.scene.clearColor = new BABYLON.Color4(0.1, 0.1, 0.1, 1);
+        
+        // Set to transparent background - use full transparency
+        this.scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
         
         // Initialize camera manager
         this.cameraManager = new CameraManager(this.scene);
         this.camera = this.cameraManager.initialize();
         
         // Add lights
-        // const hemisphericLight = new BABYLON.HemisphericLight("hemisphericLight", new BABYLON.Vector3(0, 1, 0), this.scene);
-        // hemisphericLight.intensity = 0.7;
-        
         const directionalLight = new BABYLON.DirectionalLight("directionalLight", new BABYLON.Vector3(0, -1, 1), this.scene);
         directionalLight.intensity = 0.5;
         
@@ -81,10 +86,10 @@ const CardSceneConfig = {
         this.createBottomPortal();
         
         // Create the ball (sphere)
-        this.createBall();
+        this.createCharacter();
         
         // Set camera target to follow the ball with thresholds
-        this.cameraManager.setTarget(this.ball);
+        this.cameraManager.setTarget(this.character);
         
         // Set the camera thresholds - camera will follow ball between these Y positions
         // The values can be adjusted as needed
@@ -101,16 +106,29 @@ const CardSceneConfig = {
         // Generate cards distributed throughout the entire scene height
         this.cardsManager.generateCards(this.sceneHeight);
         
-        // Run the render loop
+        // Run the render loop with frame rate limiting to 24 FPS
+        this.lastFrameTime = performance.now();
         this.engine.runRenderLoop(() => {
-            // Update camera (will follow ball within thresholds)
-            this.cameraManager.update();
+            const currentTime = performance.now();
+            const deltaTime = currentTime - this.lastFrameTime;
             
-            // Update cards
-            this.cardsManager.updateCards();
+            // Limit to target FPS (approximately 41.67ms between frames for 24fps)
+            const frameInterval = 1000 / this.targetFPS;
             
-            // Render scene
-            this.scene.render();
+            if (deltaTime >= frameInterval) {
+                // Update camera (will follow ball within thresholds)
+                this.cameraManager.update();
+                
+                // Update cards
+                this.cardsManager.updateCards();
+                
+                // Render scene
+                this.scene.render();
+                
+                // Update last frame time, accounting for any extra time spent
+                // This helps maintain precise timing over longer periods
+                this.lastFrameTime = currentTime - (deltaTime % frameInterval);
+            }
         });
         
         // Handle browser resize
@@ -263,13 +281,14 @@ const CardSceneConfig = {
         // Create a material for the ceiling
         const ceilingMaterial = new BABYLON.StandardMaterial("ceilingMaterial", this.scene);
         
-        // Make it match your scene background color
+        // Make it match your scene background color or make it transparent
+        // Using a very dark color with some transparency to create a subtle effect
         ceilingMaterial.diffuseColor = new BABYLON.Color3(0.1, 0.1, 0.1);
+        ceilingMaterial.alpha = 0.8; // Slightly transparent
         
-        // Ensure the material is opaque and not affected by lights in a way that makes it see-through
+        // Ensure the material is not affected by lights in a way that makes it see-through
         ceilingMaterial.specularColor = new BABYLON.Color3(0, 0, 0);
         ceilingMaterial.emissiveColor = new BABYLON.Color3(0, 0, 0);
-        ceilingMaterial.alpha = 1.0; // Make sure it's fully opaque
         
         // Make sure backfaces are rendered too
         ceilingMaterial.backFaceCulling = false;
@@ -300,13 +319,14 @@ const CardSceneConfig = {
         // Create a material for the floor
         const floorMaterial = new BABYLON.StandardMaterial("floorMaterial", this.scene);
         
-        // Make it match your scene background color
+        // Make it match your scene background color or make it transparent
+        // Using a very dark color with some transparency to create a subtle effect
         floorMaterial.diffuseColor = new BABYLON.Color3(0.1, 0.1, 0.1);
+        floorMaterial.alpha = 0.8; // Slightly transparent
         
-        // Ensure the material is opaque and not affected by lights in a way that makes it see-through
+        // Ensure the material is not affected by lights in a way that makes it see-through
         floorMaterial.specularColor = new BABYLON.Color3(0, 0, 0);
         floorMaterial.emissiveColor = new BABYLON.Color3(0, 0, 0);
-        floorMaterial.alpha = 1.0; // Make sure it's fully opaque
         
         // Make sure backfaces are rendered too
         floorMaterial.backFaceCulling = false;
@@ -321,38 +341,153 @@ const CardSceneConfig = {
         // Store a reference to the floor plane
         this.floorPlane = floorPlane;
     },
-    // Create the central ball
-    createBall: function() {
-        // Ensure ball doesn't already exist
-        if (this.ball) {
-            this.ball.dispose();
+    // Create the central character (now a low-poly human)
+    createCharacter: function() {
+        // Ensure character doesn't already exist
+        if (this.character) {
+            this.character.dispose();
         }
         
-        // Create the ball but initially position it outside the visible area
-        this.ball = BABYLON.MeshBuilder.CreateSphere("ball", { diameter: 1.5 }, this.scene);
+        // Create the low-poly human character
+        const humanParts = this.createLowPolyHuman(this.scene);
         
-        // Position the ball above the camera's entrance threshold
-        // Initially the ball is hidden/not visible in the scene
-        this.ball.position.y = 10; // Position well above view area
-        this.ball.isVisible = false; // Hide the ball initially
+        // Create a container mesh to act as the character's root
+        this.character = new BABYLON.Mesh("character", this.scene);
         
-        // Create material for the ball with a more visible color
-        const ballMaterial = new BABYLON.StandardMaterial("ballMaterial", this.scene);
-        ballMaterial.diffuseColor = new BABYLON.Color3(1, 0.2, 0.7); // Bright pink/purple
-        ballMaterial.specularColor = new BABYLON.Color3(1, 1, 1);
-        ballMaterial.emissiveColor = new BABYLON.Color3(0.3, 0.1, 0.3); // Add slight glow
-        this.ball.material = ballMaterial;
+        // Parent all body parts to the container
+        Object.values(humanParts).forEach(part => {
+            part.parent = this.character;
+        });
         
-        // Add a slight emissive light to make the ball more visible
-        const ballLight = new BABYLON.PointLight("ballLight", new BABYLON.Vector3(0, 0, 0), this.scene);
-        ballLight.diffuse = new BABYLON.Color3(1, 0.2, 0.7);
-        ballLight.intensity = 0.5;
-        ballLight.parent = this.ball; // Attach light to ball
+        // Position the character initially outside the visible area
+        this.character.position.y = 10; // Position well above view area
+        this.character.isVisible = false; // Hide the character initially
+        
+        // Add a light to make the character more visible
+        const characterLight = new BABYLON.PointLight("characterLight", new BABYLON.Vector3(0, 0, 0), this.scene);
+        characterLight.diffuse = new BABYLON.Color3(1, 0.2, 0.7);
+        characterLight.intensity = 0.5;
+        characterLight.parent = this.character; // Attach light to character
+    },
+
+    // Create a low-poly human character
+    createLowPolyHuman: function(scene) {
+        // Parameters for human proportions
+        const headHeight = 0.25;
+        const torsoHeight = 0.5;
+        const armLength = 0.7;
+        const legLength = 0.9;
+        const shoulderWidth = 0.4;
+        const hipWidth = 0.25;
+        
+        // Create materials
+        const skinMaterial = new BABYLON.StandardMaterial("skinMaterial", scene);
+        skinMaterial.diffuseColor = new BABYLON.Color3(0.94, 0.76, 0.66);
+        skinMaterial.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1);
+        
+        const clothMaterial = new BABYLON.StandardMaterial("clothMaterial", scene);
+        clothMaterial.diffuseColor = new BABYLON.Color3(0.2, 0.4, 0.8);
+        
+        // Create body parts and parent them properly
+        
+        // 1. Head
+        const head = BABYLON.MeshBuilder.CreateBox("head", {
+            width: 0.2, 
+            height: headHeight, 
+            depth: 0.2,
+            faceColors: [
+                new BABYLON.Color4(0.9, 0.7, 0.6, 1), // front (face)
+                new BABYLON.Color4(0.9, 0.7, 0.6, 1), // back
+                new BABYLON.Color4(0.8, 0.6, 0.5, 1), // right
+                new BABYLON.Color4(0.8, 0.6, 0.5, 1), // left
+                new BABYLON.Color4(0.8, 0.6, 0.5, 1), // top
+                new BABYLON.Color4(0.8, 0.6, 0.5, 1)  // bottom
+            ]
+        }, scene);
+        head.position.y = torsoHeight + headHeight/2;
+        head.material = skinMaterial;
+        
+        // 2. Torso
+        const torso = BABYLON.MeshBuilder.CreateBox("torso", {
+            width: shoulderWidth, 
+            height: torsoHeight, 
+            depth: 0.2,
+            updatable: true
+        }, scene);
+        torso.position.y = torsoHeight/2;
+        torso.material = clothMaterial;
+        
+        // 3. Left Arm
+        const leftArm = BABYLON.MeshBuilder.CreateBox("leftArm", {
+            width: armLength, 
+            height: 0.1, 
+            depth: 0.1
+        }, scene);
+        leftArm.position.x = -(shoulderWidth/2 + armLength/2);
+        leftArm.position.y = torsoHeight - 0.1;
+        leftArm.material = skinMaterial;
+        
+        // 4. Right Arm
+        const rightArm = BABYLON.MeshBuilder.CreateBox("rightArm", {
+            width: armLength, 
+            height: 0.1, 
+            depth: 0.1
+        }, scene);
+        rightArm.position.x = shoulderWidth/2 + armLength/2;
+        rightArm.position.y = torsoHeight - 0.1;
+        rightArm.material = skinMaterial;
+        
+        // 5. Left Leg
+        const leftLeg = BABYLON.MeshBuilder.CreateBox("leftLeg", {
+            width: 0.12, 
+            height: legLength, 
+            depth: 0.12
+        }, scene);
+        leftLeg.position.x = -hipWidth/2;
+        leftLeg.position.y = -legLength/2;
+        leftLeg.material = clothMaterial;
+        
+        // 6. Right Leg
+        const rightLeg = BABYLON.MeshBuilder.CreateBox("rightLeg", {
+            width: 0.12, 
+            height: legLength, 
+            depth: 0.12
+        }, scene);
+        rightLeg.position.x = hipWidth/2;
+        rightLeg.position.y = -legLength/2;
+        rightLeg.material = clothMaterial;
+        
+        // Store references to body parts
+        const bodyParts = {
+            head: head,
+            torso: torso,
+            leftArm: leftArm,
+            rightArm: rightArm,
+            leftLeg: leftLeg,
+            rightLeg: rightLeg
+        };
+        
+        // Create joints (pivots) for arms
+        leftArm.setPivotMatrix(
+            BABYLON.Matrix.Translation(armLength/2, 0, 0),
+            false
+        );
+        rightArm.setPivotMatrix(
+            BABYLON.Matrix.Translation(-armLength/2, 0, 0),
+            false
+        );
+        
+        // We'll skip the setupPoses function since it's not provided
+        // If you have this function, you can uncomment the line below
+        // setupPoses(bodyParts, scene);
+        
+        // Return the complete body
+        return bodyParts;
     },
     
     // Modified handleScroll function to control ball appearance and movement
     handleScroll: function() {
-        if (!this.ball || !this.camera || this.containerHeight === 0 || !this.cardsManager) return;
+        if (!this.character || !this.camera || this.containerHeight === 0 || !this.cardsManager) return;
         
         const currentScroll = window.scrollY;
         
@@ -373,7 +508,7 @@ const CardSceneConfig = {
         const effectiveScrollableDistance = sectionHeight - viewportHeight;
         
         // Ball is always visible
-        this.ball.isVisible = true;
+        this.character.isVisible = true;
         
         // Calculate scroll position relative to section
         const relativeScroll = currentScroll - sectionTop;
@@ -404,19 +539,9 @@ const CardSceneConfig = {
             targetBallY = startPosition - (scrollProgress * extendedHeight);
         }
         
-        // Smooth ball movement (optional - remove for direct mapping)
-        this.ball.position.y += (targetBallY - this.ball.position.y) * 0.1;
-        
-        // Adjust card rotation speeds based on scroll velocity
-        if (this._lastScrollY !== undefined) {
-            // Calculate scroll velocity
-            const scrollVelocity = Math.abs(currentScroll - this._lastScrollY);
-            
-            if (scrollVelocity > 0.5) {
-                // Update card rotation speeds
-                this.cardsManager.adjustRotationSpeeds(scrollVelocity);
-            }
-        }
+        // Smooth ball movement - adjusted for 24 FPS
+        // Make the easing slightly stronger to compensate for fewer frames
+        this.character.position.y += (targetBallY - this.character.position.y) * 0.15;
         
         // Store current scroll for velocity calculation
         this._lastScrollY = currentScroll;
@@ -436,8 +561,8 @@ const CardSceneConfig = {
             this.cameraManager.dispose();
         }
         
-        if (this.ball) {
-            this.ball.dispose();
+        if (this.character) {
+            this.character.dispose();
         }
         
         if (this.floorPlane) {

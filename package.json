@@ -16,6 +16,7 @@
     "@react-three/drei": "^10.0.5",
     "@react-three/fiber": "^9.1.1",
     "babylonjs": "^8.2.0",
+    "babylonjs-loaders": "^8.2.1",
     "framer-motion": "^12.6.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
