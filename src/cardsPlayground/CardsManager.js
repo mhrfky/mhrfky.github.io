@@ -8,14 +8,35 @@ class CardsManager {
         this.cards = [];
         this.rotationSpeeds = [];
         this.initialRotationSpeeds = [];
+        this.originalRotations = []; // Store original rotation values
         this.cardsCount = techCards.length; // Use the actual number of cards from data
         this.cylinderRadius = 2; // Radius of empty cylinder in the center
-        this.ellipticCylinderRadiusX = 6; // Elliptic cylinder X radius
-        this.ellipticCylinderRadiusZ = 4; // Elliptic cylinder Z radius
+        this.ellipticCylinderRadiusX = 7; // Increased elliptic cylinder X radius
+        this.ellipticCylinderRadiusZ = 5; // Increased elliptic cylinder Z radius
+        
+        // Camera-facing parameters
+        this.yThreshold = 3; // Threshold for Y-distance to camera target point
+        this.camera = null; // Will be set externally
+        this.faceTransitionSpeed = 0.05; // Lerp speed for rotation transition
+        
+        // Card unique rotation parameters
+        this.uniqueRotationFactor = 0.4; // Increased to preserve more uniqueness
+        
+        // Minimum distance between cards in the same category
+        this.minXDistance = 1.5; // Minimum horizontal distance between cards in the same category
+        this.minYDistance = 2.5; // Minimum vertical distance between cards in the same category
+        
+        // Storage for card positions by category (for distance checking)
+        this.categoryPositions = {};
         
         // Create textures once for reuse
         this.cardBackTexture = null;
         this.createCardTextures();
+    }
+    
+    // Set the camera reference
+    setCamera(camera) {
+        this.camera = camera;
     }
     
     // Create reusable textures
@@ -97,6 +118,52 @@ class CardsManager {
         return cardTexture;
     }
 
+    // Check if a position is too close to existing cards in the same category
+    isTooCloseToExistingCards(posX, posY, posZ, categoryIndex) {
+        // If no cards in this category yet, it's not too close
+        if (!this.categoryPositions[categoryIndex] || this.categoryPositions[categoryIndex].length === 0) {
+            return false;
+        }
+        
+        // Check distance against all cards in this category
+        for (const position of this.categoryPositions[categoryIndex]) {
+            const xDist = Math.abs(posX - position.x);
+            const yDist = Math.abs(posY - position.y);
+            
+            // If both X and Y are too close, it's too close
+            if (xDist < this.minXDistance && yDist < this.minYDistance) {
+                return true;
+            }
+        }
+        
+        return false;
+    }
+    
+    // Get category index for a card
+    getCategoryIndex(cardData, i) {
+        if (cardData.suit === SUITS.SPADES) {
+            if (i < 13) {
+                return 0; // Frontend
+            } else {
+                return 1; // GameDev
+            }
+        } else if (cardData.suit === SUITS.HEARTS) {
+            if (i < (13 + 4 + 13)) {
+                return 2; // Backend
+            } else {
+                return 3; // Async
+            }
+        } else if (cardData.suit === SUITS.DIAMONDS) {
+            if (i < (13 + 4 + 13 + 3 + 13)) {
+                return 4; // ML
+            } else {
+                return 5; // DataViz
+            }
+        } else {
+            return 6; // DevOps
+        }
+    }
+
     // Generate cards in an elliptic cylinder distribution throughout the full height
     generateCards(height) {
         console.log("Generating cards for height:", height);
@@ -104,14 +171,15 @@ class CardsManager {
         // Clear existing cards if any
         this.clearCards();
         
+        // Initialize category positions storage
+        this.categoryPositions = {0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []};
+        
         // Use actual card count from the data
         const actualCardsCount = Math.min(this.cardsCount, techCards.length);
         
         for (let i = 0; i < actualCardsCount; i++) {
             // Get card data
             const cardData = techCards[i];
-            
-            // Instead of using a Box with multimaterial, create two planes for front/back
             
             // Create the main card container
             const cardContainer = new BABYLON.TransformNode("cardContainer" + i, this.scene);
@@ -151,14 +219,37 @@ class CardsManager {
             // Use the container as our main card object for positioning and rotation
             const card = cardContainer;
             
-            // Position the card in an elliptic cylinder with empty center
-            let validPosition = false;
-            let posX, posY, posZ;
+            // Determine the card's category
+            let categoryIndex = this.getCategoryIndex(cardData, i);
+            let cardIndex = i;
             
-            while (!validPosition) {
+            // Adjust cardIndex to be relative to the category
+            if (categoryIndex === 1) cardIndex -= 13;
+            else if (categoryIndex === 2) cardIndex -= (13 + 4);
+            else if (categoryIndex === 3) cardIndex -= (13 + 4 + 13);
+            else if (categoryIndex === 4) cardIndex -= (13 + 4 + 13 + 3);
+            else if (categoryIndex === 5) cardIndex -= (13 + 4 + 13 + 3 + 13);
+            else if (categoryIndex === 6) cardIndex -= (13 + 4 + 13 + 3 + 13 + 2);
+            
+            // Calculate section height
+            const sectionHeight = height / 7; // 7 sections
+            const sectionStart = categoryIndex * sectionHeight;
+            
+            // Find a valid position that's not too close to other cards in same category
+            let posX, posY, posZ;
+            let validPosition = false;
+            let attempts = 0;
+            const maxAttempts = 50; // Prevent infinite loops
+            
+            while (!validPosition && attempts < maxAttempts) {
+                attempts++;
+                
                 // Generate random angle and radius for elliptic distribution
                 const angle = Math.random() * Math.PI * 2;
-                const radiusMultiplier = Math.random() * 0.7 + 0.3; // Between 0.3 and 1.0
+                
+                // Use a smaller range for radius multiplier to ensure better distribution
+                // This spreads cards more toward the edges, avoiding central clumping
+                const radiusMultiplier = Math.random() * 0.5 + 0.5; // Between 0.5 and 1.0
                 
                 // Calculate X and Z based on elliptic distribution
                 posX = Math.cos(angle) * this.ellipticCylinderRadiusX * radiusMultiplier;
@@ -169,56 +260,39 @@ class CardsManager {
                 
                 // Only place if outside the center cylinder radius
                 if (distFromCenter > this.cylinderRadius) {
-                    validPosition = true;
-                    
                     // Only use half of the cylinder (for camera viewing)
                     if (posZ < 0) {
                         posZ = Math.abs(posZ); // Reflect negative Z values
                     }
+                    
+                    // Calculate position Y with deliberate zigzag pattern
+                    // Base Y position within section
+                    const baseY = -1 - (sectionStart + (cardIndex / 15) * sectionHeight);
+                    
+                    // Add zigzag variation based on X position
+                    // This creates a more deliberate staggering effect
+                    const zigzagOffset = (Math.abs(posX) % 2) * 0.8;
+                    
+                    // Add slight randomness for natural look
+                    const randomOffset = Math.random() * 0.3;
+                    
+                    // Combine for final Y position
+                    posY = baseY - zigzagOffset - randomOffset;
+                    
+                    // Check if this position is too close to existing cards in same category
+                    if (!this.isTooCloseToExistingCards(posX, posY, posZ, categoryIndex)) {
+                        validPosition = true;
+                    }
                 }
             }
             
-            // Group related cards by distributing them into similar Y positions
-            // Get the index of the card within its category
-            let categoryIndex = 0;
-            let cardIndex = i;
-            
-            // Determine the category and index
-            if (cardData.suit === SUITS.SPADES) {
-                if (i < 13) {
-                    categoryIndex = 0; // Frontend
-                } else {
-                    categoryIndex = 1; // GameDev
-                    cardIndex -= 13;
-                }
-            } else if (cardData.suit === SUITS.HEARTS) {
-                if (i < (13 + 4 + 13)) {
-                    categoryIndex = 2; // Backend
-                    cardIndex -= (13 + 4);
-                } else {
-                    categoryIndex = 3; // Async
-                    cardIndex -= (13 + 4 + 13);
-                }
-            } else if (cardData.suit === SUITS.DIAMONDS) {
-                if (i < (13 + 4 + 13 + 3 + 13)) {
-                    categoryIndex = 4; // ML
-                    cardIndex -= (13 + 4 + 13 + 3);
-                } else {
-                    categoryIndex = 5; // DataViz
-                    cardIndex -= (13 + 4 + 13 + 3 + 13);
-                }
-            } else {
-                categoryIndex = 6; // DevOps
-                cardIndex -= (13 + 4 + 13 + 3 + 13 + 2);
+            // If we couldn't find a good position after max attempts, use the last one anyway
+            if (!validPosition) {
+                console.warn(`Couldn't find optimal position for card ${i} after ${maxAttempts} attempts`);
             }
             
-            // Calculate section height
-            const sectionHeight = height / 7; // 7 sections
-            const sectionStart = categoryIndex * sectionHeight;
-            
-            // Position Y within the section
-            // Add some randomness but keep related cards close
-            posY = -1 - (sectionStart + (cardIndex / 15) * sectionHeight + Math.random() * 0.5);
+            // Store the position in the category positions array for future checks
+            this.categoryPositions[categoryIndex].push(new BABYLON.Vector3(posX, posY, posZ));
             
             // Set card position
             card.position = new BABYLON.Vector3(posX, posY, posZ);
@@ -230,6 +304,13 @@ class CardsManager {
                 Math.random() * Math.PI * 2, // Random Y rotation (facing)
                 Math.random() * 0.2 - 0.1  // Small random Z rotation
             );
+            
+            // Store original rotation as a new Vector3 to avoid reference issues
+            this.originalRotations.push(new BABYLON.Vector3(
+                card.rotation.x,
+                card.rotation.y,
+                card.rotation.z
+            ));
             
             // Set random rotation speeds between -0.002 and 0.002 radians per frame
             const rotationSpeed = {
@@ -246,56 +327,112 @@ class CardsManager {
         }
     }
     
+    // Calculate the quaternion needed to face the camera while preserving uniqueness
+    calculateFacingRotation(cardPosition, cardIndex) {
+        if (!this.camera) return null;
+        
+        // Get camera position
+        const cameraPosition = this.camera.position.clone();
+        
+        // Calculate the direction vector from card to camera
+        const directionToCamera = cameraPosition.subtract(cardPosition).normalize();
+        
+        // Create quaternion to face the camera directly
+        const targetRotation = BABYLON.Quaternion.FromLookDirectionLH(
+            directionToCamera,
+            BABYLON.Vector3.Up()
+        );
+        
+        // Store rotation speed for this card (if not already set)
+        if (!this.rotationSpeeds) {
+            this.rotationSpeeds = [];
+        }
+        
+        if (!this.rotationSpeeds[cardIndex]) {
+            // Initialize rotation speed vector if it doesn't exist
+            this.rotationSpeeds[cardIndex] = new BABYLON.Vector3(0, 0, 0);
+        }
+        
+        return targetRotation;
+    }
+    
+    // Check if a card is within the threshold to face the camera
+    isWithinCameraFacingThreshold(cardPosition) {
+        if (!this.camera) return false;
+        
+        // Get the camera target position (center point the camera is looking at)
+        // This is typically the center of the scene or where the offset is calculated from
+        const cameraTarget = this.camera.target || new BABYLON.Vector3(0, 0, 0);
+        
+        // Check if the card's Y position is within threshold of the camera target's Y
+        return Math.abs(cardPosition.y - cameraTarget.y) < this.yThreshold;
+    }
+    
     // Update card rotations
     updateCards() {
+        if (!this.camera) return;
+        
         for (let i = 0; i < this.cards.length; i++) {
             const card = this.cards[i];
             const speed = this.rotationSpeeds[i];
             
-            // Apply rotation speeds
-            card.rotation.x += speed.x;
-            card.rotation.y += speed.y;
-            card.rotation.z += speed.z;
+            // Check if card should face the camera
+            if (this.isWithinCameraFacingThreshold(card.position)) {
+                // Calculate the quaternion to face the camera while preserving uniqueness
+                const targetQuaternion = this.calculateFacingRotation(card.position, i);
+                
+                if (targetQuaternion) {
+                    // Get the current rotation as quaternion
+                    const currentQuaternion = BABYLON.Quaternion.RotationYawPitchRoll(
+                        card.rotation.y,
+                        card.rotation.x,
+                        card.rotation.z
+                    );
+                    
+                    // Interpolate between current rotation and target
+                    const resultQuaternion = BABYLON.Quaternion.Slerp(
+                        currentQuaternion,
+                        targetQuaternion,
+                        this.faceTransitionSpeed
+                    );
+                    
+                    // Extract Euler angles from the result quaternion
+                    const resultEuler = resultQuaternion.toEulerAngles();
+                    
+                    // Apply the result to the card's rotation
+                    card.rotation.x = resultEuler.x;
+                    card.rotation.y = resultEuler.y;
+                    card.rotation.z = resultEuler.z;
+                }
+            } else {
+                // Regular rotation for cards outside threshold
+                card.rotation.x += speed.x;
+                card.rotation.y += speed.y;
+                card.rotation.z += speed.z;
+            }
         }
     }
     
-    // Adjust card rotation speeds based on scroll velocity
-    adjustRotationSpeeds(scrollVelocity) {
-        if (scrollVelocity <= 0.5) return;
-        
-        // Calculate speed multiplier based on scroll velocity
-        const speedMultiplier = Math.min(5, 1 + scrollVelocity * 0.05); // Cap at 5x speed
-        
-        // Apply speed multiplier to all cards with decay
-        for (let i = 0; i < this.cards.length; i++) {
-            const initialSpeed = this.initialRotationSpeeds[i];
-            
-            // Calculate new speeds with multiplier
-            this.rotationSpeeds[i] = {
-                x: initialSpeed.x * speedMultiplier,
-                y: initialSpeed.y * speedMultiplier,
-                z: initialSpeed.z * speedMultiplier
-            };
-            
-            // Apply decay to speed multiplier
-            setTimeout(() => {
-                // Gradually return to initial speeds
-                this.rotationSpeeds[i] = {
-                    x: initialSpeed.x * Math.max(1, speedMultiplier * 0.8),
-                    y: initialSpeed.y * Math.max(1, speedMultiplier * 0.8),
-                    z: initialSpeed.z * Math.max(1, speedMultiplier * 0.8)
-                };
-            }, 100);
-            
-            setTimeout(() => {
-                // Fully return to initial speeds
-                this.rotationSpeeds[i] = {
-                    x: initialSpeed.x,
-                    y: initialSpeed.y,
-                    z: initialSpeed.z
-                };
-            }, 500);
-        }
+    // Set the threshold for camera-facing behavior
+    setFacingThreshold(threshold) {
+        this.yThreshold = threshold;
+    }
+    
+    // Set the lerp speed for rotation transition
+    setFacingTransitionSpeed(speed) {
+        this.faceTransitionSpeed = speed;
+    }
+    
+    // Set how much of each card's original rotation character to preserve
+    setUniqueRotationFactor(factor) {
+        // Clamp between 0 and 1
+        this.uniqueRotationFactor = Math.max(0, Math.min(1, factor));
+    }
+    
+    // Set minimum distances between cards
+    setMinimumDistances(xDistance, yDistance) {
+        this.minXDistance = xDistance;
+        this.minYDistance = yDistance;
     }
     
     // Clear all cards
@@ -306,6 +443,8 @@ class CardsManager {
         this.cards = [];
         this.rotationSpeeds = [];
         this.initialRotationSpeeds = [];
+        this.originalRotations = [];
+        this.categoryPositions = {};
     }
     
     // Set the number of cards to generate (max is the total number in techCards)

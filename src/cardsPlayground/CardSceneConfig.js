@@ -64,16 +64,22 @@ const CardSceneConfig = {
         this.camera = this.cameraManager.initialize();
         
         // Add lights
-        const hemisphericLight = new BABYLON.HemisphericLight("hemisphericLight", new BABYLON.Vector3(0, 1, 0), this.scene);
-        hemisphericLight.intensity = 0.7;
+        // const hemisphericLight = new BABYLON.HemisphericLight("hemisphericLight", new BABYLON.Vector3(0, 1, 0), this.scene);
+        // hemisphericLight.intensity = 0.7;
         
         const directionalLight = new BABYLON.DirectionalLight("directionalLight", new BABYLON.Vector3(0, -1, 1), this.scene);
         directionalLight.intensity = 0.5;
         
-        // Create the ceiling plane
+        // Create the ceiling plane at y=0
         this.createCeilingPlane();
         // Create the portal at the ceiling plane
         this.createPortal();
+        
+        // Create the floor plane at y=-this.sceneHeight
+        this.createFloorPlane();
+        // Create the portal at the floor plane
+        this.createBottomPortal();
+        
         // Create the ball (sphere)
         this.createBall();
         
@@ -88,6 +94,9 @@ const CardSceneConfig = {
         
         // Initialize cards manager
         this.cardsManager = new CardsManager(this.scene);
+        
+        // Set the camera reference for cards manager
+        this.cardsManager.setCamera(this.camera);
         
         // Generate cards distributed throughout the entire scene height
         this.cardsManager.generateCards(this.sceneHeight);
@@ -130,6 +139,16 @@ const CardSceneConfig = {
                 const cameraEnterThreshold = -2;
                 const cameraExitThreshold = -this.sceneHeight + 2;
                 this.cameraManager.setThresholds(cameraEnterThreshold, cameraExitThreshold);
+                
+                // Update floor plane position
+                if (this.floorPlane) {
+                    this.floorPlane.position.y = -this.sceneHeight;
+                }
+                
+                // Update bottom portal position
+                if (this.bottomPortal) {
+                    this.bottomPortal.mesh.position.y = -this.sceneHeight;
+                }
             }
         };
         
@@ -183,6 +202,51 @@ const CardSceneConfig = {
         // Store reference to the portal
         this.portal = portal;
     },
+    // Create the bottom portal at the floor level
+    createBottomPortal: function() {
+        // Create the portal object at the floor level
+        const bottomPortal = new PortalObject(this.scene, {
+            position: { x: 0, y: -this.sceneHeight, z: 0 }, // At the floor level
+            rotation: { x: Math.PI / 2, y: 0, z: 0 } // Horizontal orientation, facing up
+        });
+        
+        // Initialize the portal
+        bottomPortal.init();
+        
+        // Cut a hole in the floor plane for the portal
+        // Create a hollow cylinder to subtract from the floor
+        const cutout = BABYLON.MeshBuilder.CreateCylinder("bottomPortalCutout", {
+            height: 0.2,
+            diameter: 3.0, // Slightly larger than portal diameter
+            tessellation: 64
+        }, this.scene);
+        
+        // Position the cutout at the same position as the portal
+        cutout.position.y = -this.sceneHeight;
+        
+        // Use CSG to subtract the cutout from the floor
+        if (this.floorPlane) {
+            // Create CSG objects
+            const floorCSG = BABYLON.CSG.FromMesh(this.floorPlane);
+            const cutoutCSG = BABYLON.CSG.FromMesh(cutout);
+            
+            // Subtract cutout from floor
+            const resultCSG = floorCSG.subtract(cutoutCSG);
+            
+            // Convert back to mesh
+            const newFloor = resultCSG.toMesh("newFloor", this.floorPlane.material, this.scene);
+            
+            // Replace old floor
+            this.floorPlane.dispose();
+            this.floorPlane = newFloor;
+            
+            // Clean up cutout
+            cutout.dispose();
+        }
+        
+        // Store reference to the bottom portal
+        this.bottomPortal = bottomPortal;
+    },
     // This will create a ceiling plane at y=0
     createCeilingPlane: function() {
         // Create a large horizontal plane to act as a ceiling
@@ -220,6 +284,43 @@ const CardSceneConfig = {
         // Store a reference to the ceiling plane
         this.ceilingPlane = ceilingPlane;
     },
+    // This will create a floor plane at y=-sceneHeight
+    createFloorPlane: function() {
+        // Create a large horizontal plane to act as a floor
+        // Use a box instead of a plane for better occlusion
+        const floorPlane = BABYLON.MeshBuilder.CreateBox("floorPlane", {
+            width: 100,    // Width (x-axis)
+            height: 0.1,   // Thickness (y-axis)
+            depth: 100     // Depth (z-axis)
+        }, this.scene);
+        
+        // Position it at y=-sceneHeight (bottom of the visible scene)
+        floorPlane.position.y = -this.sceneHeight;
+        
+        // Create a material for the floor
+        const floorMaterial = new BABYLON.StandardMaterial("floorMaterial", this.scene);
+        
+        // Make it match your scene background color
+        floorMaterial.diffuseColor = new BABYLON.Color3(0.1, 0.1, 0.1);
+        
+        // Ensure the material is opaque and not affected by lights in a way that makes it see-through
+        floorMaterial.specularColor = new BABYLON.Color3(0, 0, 0);
+        floorMaterial.emissiveColor = new BABYLON.Color3(0, 0, 0);
+        floorMaterial.alpha = 1.0; // Make sure it's fully opaque
+        
+        // Make sure backfaces are rendered too
+        floorMaterial.backFaceCulling = false;
+        
+        // Apply the material
+        floorPlane.material = floorMaterial;
+        
+        // Ensure the floor has the proper properties to block view
+        floorPlane.isPickable = true;
+        floorPlane.checkCollisions = true;
+        
+        // Store a reference to the floor plane
+        this.floorPlane = floorPlane;
+    },
     // Create the central ball
     createBall: function() {
         // Ensure ball doesn't already exist
@@ -250,9 +351,6 @@ const CardSceneConfig = {
     },
     
     // Modified handleScroll function to control ball appearance and movement
-    // This should replace the existing handleScroll function
-    
-    
     handleScroll: function() {
         if (!this.ball || !this.camera || this.containerHeight === 0 || !this.cardsManager) return;
         
@@ -277,22 +375,34 @@ const CardSceneConfig = {
         // Ball is always visible
         this.ball.isVisible = true;
         
-        // Calculate scroll progress
-        let scrollProgress = 0;
-        if (currentScroll >= sectionTop) {
-            scrollProgress = Math.min(1, (currentScroll - sectionTop) / effectiveScrollableDistance);
-        }
+        // Calculate scroll position relative to section
+        const relativeScroll = currentScroll - sectionTop;
         
         // Define a start position well above the view (positive Y value)
         const startPosition = 10; // Start 10 units above the scene
         
-        // Define an extended scene height that includes the approach from above
-        const extendedHeight = this.sceneHeight + startPosition;
+        // Define how far the ball can go past the scene height (extra depth)
+        const extraDepth = this.sceneHeight * 0.5; // Allow ball to go 50% deeper than scene height
         
-        // Map the scroll progress to the ball position, starting from above the view
-        // At scrollProgress=0, ball is at startPosition
-        // At scrollProgress=1, ball is at -this.sceneHeight
-        const targetBallY = startPosition - (scrollProgress * extendedHeight);
+        // Map the scroll position directly to the ball Y position
+        // This will allow the ball to continue moving even after scrollProgress > 1
+        let targetBallY;
+        
+        if (relativeScroll <= 0) {
+            // Before entering the section, keep ball at start position
+            targetBallY = startPosition;
+        } else if (relativeScroll >= effectiveScrollableDistance) {
+            // After section is fully scrolled, calculate how much extra to go
+            // This allows the ball to continue past the scene height
+            const extraScrollPercent = (relativeScroll - effectiveScrollableDistance) / (viewportHeight * 0.5);
+            const extraDistance = Math.min(extraDepth, extraScrollPercent * extraDepth);
+            targetBallY = -this.sceneHeight - extraDistance;
+        } else {
+            // During normal section scrolling
+            const scrollProgress = relativeScroll / effectiveScrollableDistance;
+            const extendedHeight = this.sceneHeight + startPosition;
+            targetBallY = startPosition - (scrollProgress * extendedHeight);
+        }
         
         // Smooth ball movement (optional - remove for direct mapping)
         this.ball.position.y += (targetBallY - this.ball.position.y) * 0.1;
@@ -310,7 +420,7 @@ const CardSceneConfig = {
         
         // Store current scroll for velocity calculation
         this._lastScrollY = currentScroll;
-    }   ,
+    },
     
     // Clean up resources
     dispose: function() {
@@ -328,6 +438,22 @@ const CardSceneConfig = {
         
         if (this.ball) {
             this.ball.dispose();
+        }
+        
+        if (this.floorPlane) {
+            this.floorPlane.dispose();
+        }
+        
+        if (this.ceilingPlane) {
+            this.ceilingPlane.dispose();
+        }
+        
+        if (this.portal) {
+            this.portal.dispose();
+        }
+        
+        if (this.bottomPortal) {
+            this.bottomPortal.dispose();
         }
         
         if (this.scene) {
