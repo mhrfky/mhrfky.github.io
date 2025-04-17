@@ -1,7 +1,7 @@
 // CardScene.jsx
 import React, { useEffect, useRef, useState } from 'react';
 import CardSceneConfig from './CardSceneConfig';
-
+import PortalSceneConfig from './PortalSceneConfig';
 // React component for BabylonJS background
 const CardScene = ({ 
     height = 20, 
@@ -15,13 +15,13 @@ const CardScene = ({
     // Initialize scene on component mount
     useEffect(() => {
         if (canvasRef.current && containerRef.current) {
-            CardSceneConfig.init(canvasRef.current, height, containerRef.current);
+            PortalSceneConfig.init(canvasRef.current, height, containerRef.current);
             setIsInitialized(true);
         }
         
         // Cleanup when component unmounts
         return () => {
-            CardSceneConfig.dispose();
+            PortalSceneConfig.dispose();
         };
     }, [height]);
     
@@ -30,7 +30,7 @@ const CardScene = ({
         if (!isInitialized) return;
         
         const handleScroll = () => {
-            CardSceneConfig.handleScroll();
+            PortalSceneConfig.handleScroll();
         };
         
         window.addEventListener('scroll', handleScroll);

@@ -1,143 +1,112 @@
 import React from 'react';
-import SectionBackground from './SectionBackground';
 
 /**
- * Section class - Represents a main section with subsections and metadata
- * Now with proper full-section background coverage
+ * Section class - Represents a section with a sticky background and scrollable content
+ * Direct implementation of the structure from working App.jsx
  */
 class Section {
   constructor({
     id,
     title = '',
     subtitle = '',
-    order,
-    showInNavigation = true,
-    backgrounds = [],
-    subsections = [],
-    props = {}
+    height = '300vh', // Default to 300vh for scrollable height
+    backgroundComponent = null,
+    backgroundProps = {},
+    contentComponents = []
   }) {
     this.id = id;
     this.title = title;
     this.subtitle = subtitle;
-    this.order = order;
-    this.showInNavigation = showInNavigation;
-    this.background = new SectionBackground(backgrounds);
-    this.subsections = subsections;
-    this.props = props;
-    
-    // State properties
-    this.isActive = false;
-    this.isVisible = false;
-    this.progress = 0; // 0 to 1, scroll progress through section
-    
-    // Reference to the section DOM element (will be set when rendered)
-    this.sectionRef = React.createRef();
-  }
-
-  setActive(isActive) {
-    this.isActive = isActive;
-  }
-
-  setVisible(isVisible) {
-    this.isVisible = isVisible;
-  }
-
-  setProgress(progress) {
-    this.progress = Math.max(0, Math.min(1, progress));
-  }
-
-  calculateSectionProgress(scrollPosition) {
-    if (!this.sectionRef.current) return;
-
-    const sectionEl = this.sectionRef.current;
-    const rect = sectionEl.getBoundingClientRect();
-    
-    // Section position relative to the document
-    const sectionTop = window.scrollY + rect.top;
-    const sectionHeight = rect.height;
-    
-    // Viewport dimensions
-    const viewportHeight = window.innerHeight;
-    
-    // Calculate progress based on section visibility within viewport
-    const distanceFromBottom = (sectionTop + sectionHeight) - (scrollPosition + viewportHeight);
-    const totalDistance = sectionHeight + viewportHeight;
-    const progress = 1 - (distanceFromBottom / totalDistance);
-    
-    // Update progress state
-    this.setProgress(Math.max(0, Math.min(1, progress)));
-  }
-
-  getNavigationData() {
-    if (!this.showInNavigation) return null;
-    
-    return {
-      id: this.id,
-      title: this.title,
-      order: this.order,
-      isActive: this.isActive
-    };
+    this.height = height;
+    this.backgroundComponent = backgroundComponent;
+    this.backgroundProps = backgroundProps || {};
+    this.contentComponents = contentComponents || [];
   }
 
   /**
-   * Render all backgrounds for this section in a container that covers the entire section
-   * @param {number} scrollPosition - Current scroll position
-   * @returns {JSX.Element} Background container element
+   * Renders the section with exactly the same structure as in App.jsx
    */
-  renderBackgrounds(scrollPosition, containerRef) {
-    // Calculate section progress before rendering backgrounds
-    this.calculateSectionProgress(scrollPosition);
+  render() {
+    const BackgroundComponent = this.backgroundComponent;
     
-    // Create a background container that spans the entire section
     return (
-      <div className="section-backgrounds-container" style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        zIndex: -1
-      }}>
-        {this.background.render({
-          isActive: this.isActive,
-          isVisible: this.isVisible,
-          sectionProgress: this.progress,
-          scrollPosition,
-        })}
-      </div>
-    );
-  }
-
-  renderSubsections() {
-    return (
-      <div id={this.id} className="section-container">
-        {this.title && (
-          <div className="section-header">
-            <h2 className="section-title">{this.title}</h2>
-            {this.subtitle && <p className="section-subtitle">{this.subtitle}</p>}
-          </div>
-        )}
-        
-        {this.subsections.map((subsection, index) => {
-          return subsection.render();
-        })}
-      </div>
-    );
-  }
-
-  render(scrollPosition) {
-    return (
-      <section 
-        ref={this.sectionRef}
-        id={`section-${this.id}`} 
-        className={`main-section ${this.isActive ? 'active' : ''} ${this.isVisible ? 'visible' : ''}`}
-        data-section-id={this.id}
-        data-order={this.order}
-        style={{ position: 'relative' , height : "300vh" }} // Ensure section has relative positioning
+      <div 
+        id={this.id}
+        style={{ 
+          position: 'relative',
+          width: '100%', 
+          height: this.height, // This defines the full scrollable height
+        }}
       >
-        {this.renderBackgrounds(scrollPosition, this.sectionRef)}
-        {/* {this.renderSubsections()} */}
-      </section>
+        {/* Background component container - sticky to keep it visible */}
+        <div
+          style={{
+            width: '100%',
+            height: '100vh', // Viewport height for the canvas
+            position: 'sticky',
+            top: 0,
+            left: 0,
+            zIndex: 0
+          }}
+        >
+          {BackgroundComponent && (
+            <BackgroundComponent 
+              {...this.backgroundProps}
+            />
+          )}
+        </div>
+        
+        {/* Content overlay */}
+        <div style={{ 
+          position: 'absolute', 
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          zIndex: 1,
+          pointerEvents: 'none'  // Allow clicking through to background
+        }}>
+          {/* Render title/subtitle if provided */}
+          {(this.title || this.subtitle) && (
+            <div style={{ 
+              height: '100vh', 
+              display: 'flex', 
+              flexDirection: 'column',
+              alignItems: 'center', 
+              justifyContent: 'center',
+              pointerEvents: 'auto'  // Re-enable pointer events for text
+            }}>
+              {this.title && <h1 style={{ color: 'white', pointerEvents: 'auto' }}>{this.title}</h1>}
+              {this.subtitle && <h2 style={{ color: 'white', pointerEvents: 'auto' }}>{this.subtitle}</h2>}
+            </div>
+          )}
+          
+          {/* Render provided content components */}
+          {this.contentComponents.map((content, index) => {
+            // For component classes
+            if (typeof content === 'object' && content.render) {
+              return (
+                <div 
+                  key={`content-${index}`} 
+                  style={{ pointerEvents: 'auto' }}
+                >
+                  {content.render()}
+                </div>
+              );
+            }
+            
+            // For React components or JSX elements
+            return (
+              <div 
+                key={`content-${index}`} 
+                style={{ pointerEvents: 'auto' }}
+              >
+                {content}
+              </div>
+            );
+          })}
+        </div>
+      </div>
     );
   }
 }
