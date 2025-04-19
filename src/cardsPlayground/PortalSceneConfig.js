@@ -195,10 +195,10 @@ const PortalSceneConfig = {
     // Setup lighting similar to the Three.js implementation
     setupLighting: function() {
         // Add ambient light (equivalent to Three.js AmbientLight)
-        const ambientLight = new BABYLON.HemisphericLight("ambientLight", new BABYLON.Vector3(0, 1, 0), this.scene);
-        ambientLight.intensity = 0.4; // Warmer ambient light
-        ambientLight.diffuse = new BABYLON.Color3(1, 0.87, 0.67); // Warm color (FFDDAA)
-        ambientLight.groundColor = new BABYLON.Color3(0.2, 0.2, 0.3); // Slightly cooler ground color
+        // const ambientLight = new BABYLON.HemisphericLight("ambientLight", new BABYLON.Vector3(0, 1, 0), this.scene);
+        // ambientLight.intensity = 0.4; // Warmer ambient light
+        // ambientLight.diffuse = new BABYLON.Color3(1, 0.87, 0.67); // Warm color (FFDDAA)
+        // ambientLight.groundColor = new BABYLON.Color3(0.2, 0.2, 0.3); // Slightly cooler ground color
         
         // Add directional sunlight (equivalent to Three.js DirectionalLight)
         this.directionalLight = new BABYLON.DirectionalLight(
@@ -215,7 +215,7 @@ const PortalSceneConfig = {
         this.directionalLight.shadowMaxZ = 50;
         
         // Store references to lights
-        this.ambientLight = ambientLight;
+        // this.ambientLight = ambientLight;
     },
     
     // This will create a ceiling plane at y=0 (copied from CardSceneConfig.js)
@@ -255,40 +255,6 @@ const PortalSceneConfig = {
         this.ceilingPlane = ceilingPlane;
     },
     
-    // This will create a floor plane at y=-sceneHeight (copied from CardSceneConfig.js)
-    createFloorPlane: function() {
-        // Create a large horizontal plane to act as a floor
-        const floorPlane = BABYLON.MeshBuilder.CreateBox("floorPlane", {
-            width: 100,    // Width (x-axis)
-            height: 0.1,   // Thickness (y-axis)
-            depth: 100     // Depth (z-axis)
-        }, this.scene);
-        
-        // Position it at y=-sceneHeight (bottom of the visible scene)
-        floorPlane.position.y = -this.sceneHeight;
-        
-        // Create a material for the floor
-        const floorMaterial = new BABYLON.StandardMaterial("floorMaterial", this.scene);
-        
-        floorMaterial.diffuseColor = new BABYLON.Color3(0.1, 0.1, 0.1);
-        floorMaterial.alpha = 0.8; // Slightly transparent
-        
-        floorMaterial.specularColor = new BABYLON.Color3(0, 0, 0);
-        floorMaterial.emissiveColor = new BABYLON.Color3(0, 0, 0);
-        
-        // Make sure backfaces are rendered too
-        floorMaterial.backFaceCulling = false;
-        
-        // Apply the material
-        floorPlane.material = floorMaterial;
-        
-        // Ensure the floor has the proper properties to block view
-        floorPlane.isPickable = true;
-        floorPlane.checkCollisions = true;
-        
-        // Store a reference to the floor plane
-        this.floorPlane = floorPlane;
-    },
     
     // Load the base scene
     loadBaseScene: function() {
@@ -349,6 +315,19 @@ const PortalSceneConfig = {
         
         // Initialize the portal
         this.portal.init();
+
+        const topPortalPosition = { x: 0, y: -0.1, z: 0 };
+        
+        // Create portal with our PortalObject class
+        this.topPortal = new PortalObject(this.scene, {
+            position: topPortalPosition,
+            rotation: { x: Math.PI / 2, y: 0, z: 0 }, // Facing up (from bottom)
+            radius: 1.5,
+            glowScale: 1.13
+        });
+        
+        // Initialize the portal
+        this.topPortal.init();
         
         console.log("Portal created at position:", portalPosition);
     },
