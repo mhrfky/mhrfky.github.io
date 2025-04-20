@@ -8,7 +8,7 @@ import {
   getScrollInfo 
 } from './MatrixUtils';
 
-const MatrixScene = ({ containerStyle = {} }) => {
+const ExperiencesScene = ({ containerStyle = {} }) => {
   // Refs for DOM elements and animation
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -201,4 +201,4 @@ const MatrixScene = ({ containerStyle = {} }) => {
   );
 };
 
-export default MatrixScene;
+export default ExperiencesScene;

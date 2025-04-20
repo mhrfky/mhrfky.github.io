@@ -1,5 +1,5 @@
 import React from 'react';
-import {CardSection} from './sections/Sections';
+import {AcademicSection, TalentsSection, MatrixSection} from './sections';
 
 
 // Example App component using the Section class
@@ -8,6 +8,29 @@ const App = () => {
 
   return (
     <>
+      {TalentsSection.render()}
+      {/* First section */}
+      <div style={{
+        height: '100vh',
+        background: '#f8f8f8',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center'
+      }}>
+        <h1>Scroll Down to See Animation</h1>
+      </div>
+      {/* First section */}
+      <div style={{
+        height: '100vh',
+        background: '#f8f8f8',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center'
+      }}>
+        <h1>Scroll Down to See Animation</h1>
+      </div>
+      {AcademicSection.render()}
+
       {/* First section */}
       <div style={{
         height: '100vh',
@@ -20,8 +43,9 @@ const App = () => {
       </div>
       
       {/* Render the BabylonJS section */}
-      {CardSection.render()}
-      
+      {/* {CardSection.render()} */}
+
+      {MatrixSection.render()}      
       {/* Final section */}
       <div style={{
         height: '100vh',

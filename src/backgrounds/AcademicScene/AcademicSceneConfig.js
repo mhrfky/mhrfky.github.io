@@ -1,12 +1,12 @@
 // PortalSceneConfig.js
 import * as BABYLON from 'babylonjs';
 import "babylonjs-loaders";
-import PortalObject from './PortalObject'; 
-import CameraManager from './CameraManager';
+import PortalObject from '../utils/PortalObject'; 
+import CameraManager from '../utils/CameraManager';
 import AcademicSymbolsEffect from './AcademicSymbolsEffect'; // Import our new effect
 
 // Portal Scene configuration object
-const PortalSceneConfig = {
+const AcademicSceneConfig = {
     // Scene properties
     canvas: null,
     engine: null,
@@ -67,9 +67,6 @@ const PortalSceneConfig = {
         
         // Create the ceiling plane at y=0
         this.createCeilingPlane();
-        
-        // Create the floor plane at y=-this.sceneHeight
-        // this.createFloorPlane();
         
         // Load base scene
         this.loadBaseScene();
@@ -194,12 +191,7 @@ const PortalSceneConfig = {
     
     // Setup lighting similar to the Three.js implementation
     setupLighting: function() {
-        // Add ambient light (equivalent to Three.js AmbientLight)
-        // const ambientLight = new BABYLON.HemisphericLight("ambientLight", new BABYLON.Vector3(0, 1, 0), this.scene);
-        // ambientLight.intensity = 0.4; // Warmer ambient light
-        // ambientLight.diffuse = new BABYLON.Color3(1, 0.87, 0.67); // Warm color (FFDDAA)
-        // ambientLight.groundColor = new BABYLON.Color3(0.2, 0.2, 0.3); // Slightly cooler ground color
-        
+
         // Add directional sunlight (equivalent to Three.js DirectionalLight)
         this.directionalLight = new BABYLON.DirectionalLight(
             "sunLight", 
@@ -366,7 +358,7 @@ const PortalSceneConfig = {
     // Handle scroll function - Modified to reduce scroll speed
     handleScroll: function() {
         if (!this.character || !this.camera || this.containerHeight === 0) return;
-        
+        console.log("handleScroll")
         const currentScroll = window.scrollY;
         
         // Get the babylon-section element
@@ -494,4 +486,4 @@ const PortalSceneConfig = {
     }
 };
 
-export default PortalSceneConfig;
+export default AcademicSceneConfig;

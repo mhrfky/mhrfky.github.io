@@ -1,11 +1,11 @@
 // CardSceneConfig.js
 import * as BABYLON from 'babylonjs';
 import CardsManager from './CardsManager';
-import CameraManager from './CameraManager';
-import PortalObject from './PortalObject';
+import CameraManager from '../utils/CameraManager';
+import PortalObject from '../utils/PortalObject';
 import "babylonjs-loaders";
 // Card Scene configuration object
-const CardSceneConfig = {
+const TalentsSceneConfig = {
     // Scene properties
     canvas: null,
     engine: null,
@@ -597,4 +597,4 @@ const CardSceneConfig = {
     }
 };
 
-export default CardSceneConfig;
+export default TalentsSceneConfig;
